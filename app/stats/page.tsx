@@ -4,6 +4,8 @@ import { commonPickPairs } from '@/lib/picks/pairs'
 import { favoriteTeams, type FavoriteTeamRow } from '@/lib/picks/favorite-teams'
 import { TeamLogo } from '@/components/TeamLogo'
 import { coverMargins, favoritesAndDogs, spreadTotals } from '@/lib/picks/tendencies'
+import { teamsByMoney, teamsByPicks, type TeamTallyRow } from '@/lib/picks/team-stats'
+import { formatDollars, STAKE } from '@/lib/picks/week-summary'
 import { Shell } from '@/components/Shell'
 
 export const dynamic = 'force-dynamic'
@@ -22,9 +24,11 @@ export default async function StatsPage() {
   const revealed = season ? await getRevealedSeasonPicks(season) : []
   const pairs = commonPickPairs(revealed).slice(0, TOP_PAIRS)
   const loyal = favoriteTeams(revealed).slice(0, TOP_LOYAL)
-  const faded = favoriteTeams(
-    revealed.map((p) => ({ ...p, teamAbbr: p.opponentAbbr, teamLogo: p.opponentLogo }))
-  ).slice(0, TOP_LOYAL)
+  const against = revealed.map((p) => ({ ...p, teamAbbr: p.opponentAbbr, teamLogo: p.opponentLogo }))
+  const faded = favoriteTeams(against).slice(0, TOP_LOYAL)
+  const mostPicked = teamsByPicks(revealed)
+  const mostFaded = teamsByPicks(against)
+  const teamMoney = teamsByMoney(revealed)
   const favDog = favoritesAndDogs(revealed)
   const totals = spreadTotals(revealed)
   const maxTotal = totals[0]?.total ?? 0
@@ -33,11 +37,7 @@ export default async function StatsPage() {
   return (
     <Shell user={user} week={currentWeek}>
       <div className="mx-auto max-w-[900px] px-7 pb-10 pt-6 max-lg:px-3.5">
-        <section>
-          <div className="mb-3 flex items-baseline justify-between gap-3">
-            <h2 className="text-[15px] font-extrabold tracking-[.06em]">MOST PICKS IN COMMON</h2>
-            <span className="text-xs text-muted">Revealed picks only · same team, same game</span>
-          </div>
+        <StatSection title="MOST PICKS IN COMMON" helper="Revealed picks only · same team, same game">
           {pairs.length === 0 ? (
             <p className="rounded-xl border border-card bg-surface p-8 text-center text-muted">
               No two players have a revealed pick in common yet.
@@ -78,7 +78,7 @@ export default async function StatsPage() {
               })}
             </div>
           )}
-        </section>
+        </StatSection>
 
         <LoyaltyTable
           title="TEAM LOYALTY"
@@ -94,11 +94,7 @@ export default async function StatsPage() {
           viewerId={user.id}
         />
 
-        <section className="mt-8">
-          <div className="mb-3 flex items-baseline justify-between gap-3">
-            <h2 className="text-[15px] font-extrabold tracking-[.06em]">FAVORITES &amp; DOGS</h2>
-            <span className="text-xs text-muted">Laying points vs. taking them · record as wins/picks</span>
-          </div>
+        <StatSection title="FAVORITES & DOGS" helper="Laying points vs. taking them · record as wins/picks">
           {favDog.length === 0 ? (
             <p className="rounded-xl border border-card bg-surface p-8 text-center text-muted">No revealed picks yet.</p>
           ) : (
@@ -136,13 +132,9 @@ export default async function StatsPage() {
               })}
             </div>
           )}
-        </section>
+        </StatSection>
 
-        <section className="mt-8">
-          <div className="mb-3 flex items-baseline justify-between gap-3">
-            <h2 className="text-[15px] font-extrabold tracking-[.06em]">POINTS ON THE LINE</h2>
-            <span className="text-xs text-muted">Sum of every locked line, ignoring sign · big numbers vs. small</span>
-          </div>
+        <StatSection title="POINTS ON THE LINE" helper="Sum of every locked line, ignoring sign · big numbers vs. small">
           {totals.length === 0 ? (
             <p className="rounded-xl border border-card bg-surface p-8 text-center text-muted">No revealed picks yet.</p>
           ) : (
@@ -178,13 +170,9 @@ export default async function StatsPage() {
               </div>
             </div>
           )}
-        </section>
+        </StatSection>
 
-        <section className="mt-8">
-          <div className="mb-3 flex items-baseline justify-between gap-3">
-            <h2 className="text-[15px] font-extrabold tracking-[.06em]">BEATING THE NUMBER</h2>
-            <span className="text-xs text-muted">Points past the line, net · cover by 3 is +3, miss by 3 is −3</span>
-          </div>
+        <StatSection title="BEATING THE NUMBER" helper="Points past the line, net · cover by 3 is +3, miss by 3 is −3">
           {margins.length === 0 ? (
             <p className="rounded-xl border border-card bg-surface p-8 text-center text-muted">No graded picks yet.</p>
           ) : (
@@ -235,7 +223,28 @@ export default async function StatsPage() {
               })}
             </div>
           )}
-        </section>
+        </StatSection>
+
+        <TeamTable
+          title="MOST PICKED TEAMS"
+          helper="Every revealed pick on each team · record as W–L–P"
+          rows={mostPicked}
+          metric="picks"
+        />
+
+        <TeamTable
+          title="MOST PICKED AGAINST"
+          helper="Every revealed pick against each team · record is the pickers’"
+          rows={mostFaded}
+          metric="picks"
+        />
+
+        <TeamTable
+          title="MONEY MAKERS"
+          helper={`Net if every pick on a team were a $${STAKE} bet at -110`}
+          rows={teamMoney}
+          metric="dollars"
+        />
       </div>
     </Shell>
   )
@@ -253,11 +262,7 @@ function LoyaltyTable({
   viewerId: number
 }) {
   return (
-    <section className="mt-8">
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="text-[15px] font-extrabold tracking-[.06em]">{title}</h2>
-        <span className="text-xs text-muted">{helper}</span>
-      </div>
+    <StatSection title={title} helper={helper}>
       {rows.length === 0 ? (
         <p className="rounded-xl border border-card bg-surface p-8 text-center text-muted">
           Nothing yet — a team has to be picked at least twice to count.
@@ -308,9 +313,88 @@ function LoyaltyTable({
           })}
         </div>
       )}
-          </section>
-    )
-  }
+    </StatSection>
+  )
+}
+
+/** A stat block that starts collapsed — tap the header to open it. */
+function StatSection({ title, helper, children }: { title: string; helper: string; children: React.ReactNode }) {
+  return (
+    <details className="group border-b border-hairline">
+      <summary className="flex cursor-pointer list-none items-baseline justify-between gap-3 py-4 [&::-webkit-details-marker]:hidden">
+        <span className="flex items-baseline gap-2">
+          <svg
+            viewBox="0 0 10 10"
+            aria-hidden
+            className="h-2.5 w-2.5 shrink-0 fill-current text-muted transition-transform group-open:rotate-90"
+          >
+            <path d="M2 0.5 8.5 5 2 9.5z" />
+          </svg>
+          <h2 className="text-[15px] font-extrabold tracking-[.06em]">{title}</h2>
+        </span>
+        <span className="text-right text-xs text-muted">{helper}</span>
+      </summary>
+      <div className="pb-6">{children}</div>
+    </details>
+  )
+}
+
+/** Pool-wide per-team table, ranked by pick count or by theoretical dollars. */
+function TeamTable({
+  title,
+  helper,
+  rows,
+  metric,
+}: {
+  title: string
+  helper: string
+  rows: TeamTallyRow[]
+  metric: 'picks' | 'dollars'
+}) {
+  const cols = 'grid-cols-[40px_1fr_96px_88px]'
+  return (
+    <StatSection title={title} helper={helper}>
+      {rows.length === 0 ? (
+        <p className="rounded-xl border border-card bg-surface p-8 text-center text-muted">No revealed picks yet.</p>
+      ) : (
+        <div className="overflow-hidden rounded-[14px] border border-card bg-surface">
+          <div className={`grid ${cols} border-b border-control bg-surface-2 px-[18px] py-3`}>
+            <span className={headerCell}>#</span>
+            <span className={headerCell}>TEAM</span>
+            <span className={`${headerCell} text-right`}>RECORD</span>
+            <span className={`${headerCell} text-right`}>{metric === 'picks' ? 'PICKS' : 'NET'}</span>
+          </div>
+          {rows.map((r, i) => (
+            <div
+              key={r.abbr}
+              className={`grid ${cols} items-center border-b border-hairline px-[18px] py-3 last:border-b-0`}
+            >
+              <span className="text-sm font-bold tabular-nums text-muted">{i + 1}</span>
+              <span className="flex items-center gap-2 text-[14px] font-bold">
+                <TeamLogo src={r.logo} abbr={r.abbr} size={22} />
+                {r.abbr}
+              </span>
+              <span className="text-right text-[14px] font-semibold tabular-nums text-muted">
+                {r.wins}–{r.losses}–{r.pushes}
+              </span>
+              {metric === 'picks' ? (
+                <span className="text-right text-[17px] font-extrabold tabular-nums">{r.picks}</span>
+              ) : (
+                <span
+                  className={`text-right text-[15px] font-extrabold tabular-nums ${
+                    r.dollars > 0.5 ? 'text-green' : r.dollars < -0.5 ? 'text-accent' : 'text-ink'
+                  }`}
+                >
+                  {formatDollars(r.dollars)}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </StatSection>
+  )
+}
 
 /** "3/5" — wins over picks, muted when there are no picks at all. */
 function RecordCell({ picks, wins }: { picks: number; wins: number }) {
