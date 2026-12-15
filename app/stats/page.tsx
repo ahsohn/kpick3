@@ -1,5 +1,14 @@
 import { requireUser } from '@/lib/auth/session'
-import { getCurrentSeason, getCurrentWeek, getRevealedSeasonPicks } from '@/lib/picks/queries'
+import {
+  getCurrentSeason,
+  getCurrentWeek,
+  getRevealedSeasonPicks,
+  getStandingsRows,
+  hasUnstartedGames,
+} from '@/lib/picks/queries'
+import { simulateSeason, DEFAULT_RUNS, type SeasonSimRow } from '@/lib/picks/season-sim'
+import { REGULAR_SEASON_WEEKS } from '@/lib/survivor/logic'
+import { settleFinalsOnVisit } from '@/lib/espn/settle'
 import { commonPickPairs } from '@/lib/picks/pairs'
 import { favoriteTeams, type FavoriteTeamRow } from '@/lib/picks/favorite-teams'
 import { TeamLogo } from '@/components/TeamLogo'
@@ -16,11 +25,29 @@ const headerCell = 'text-[11px] font-bold tracking-[.1em] text-muted'
 /** Beating the Number: rank · player · net on phones; best and worst get their own columns from `sm` up. */
 const marginCols = 'grid-cols-[32px_1fr_64px] sm:grid-cols-[40px_1fr_72px_72px_84px]'
 const marginPad = 'px-3.5 sm:px-[18px]'
+/** Payout odds: rank · player · 1st · 2nd · 3rd on phones; banked and projected points get columns from `sm` up. */
+const oddsCols = 'grid-cols-[24px_1fr_50px_50px_50px] sm:grid-cols-[40px_1fr_56px_56px_76px_76px_76px]'
+const PLACES = [
+  { label: '1ST', text: 'text-gold', bg: 'bg-gold' },
+  { label: '2ND', text: 'text-silver', bg: 'bg-silver' },
+  { label: '3RD', text: 'text-bronze', bg: 'bg-bronze' },
+]
 
 export default async function StatsPage() {
   const user = await requireUser()
+  // Grade any newly-final games first, so the payout odds start from the latest results.
+  await settleFinalsOnVisit()
   const season = await getCurrentSeason()
   const currentWeek = season ? await getCurrentWeek(season) : null
+  const odds =
+    season && currentWeek
+      ? simulateSeason({
+          picks: await getStandingsRows(season),
+          currentWeek,
+          currentWeekOpen: await hasUnstartedGames(season, currentWeek),
+          lastWeek: REGULAR_SEASON_WEEKS,
+        })
+      : []
   const revealed = season ? await getRevealedSeasonPicks(season) : []
   const pairs = commonPickPairs(revealed).slice(0, TOP_PAIRS)
   const loyal = favoriteTeams(revealed).slice(0, TOP_LOYAL)
@@ -37,6 +64,8 @@ export default async function StatsPage() {
   return (
     <Shell user={user} week={currentWeek}>
       <div className="mx-auto max-w-[900px] px-7 pb-10 pt-6 max-lg:px-3.5">
+        <PayoutOdds rows={odds} viewerId={user.id} />
+
         <StatSection title="MOST PICKS IN COMMON" helper="Revealed picks only · same team, same game">
           {pairs.length === 0 ? (
             <p className="rounded-xl border border-card bg-surface p-8 text-center text-muted">
@@ -248,6 +277,105 @@ export default async function StatsPage() {
       </div>
     </Shell>
   )
+}
+
+/** Monte Carlo odds of finishing in each paid place. */
+function PayoutOdds({ rows, viewerId }: { rows: SeasonSimRow[]; viewerId: number }) {
+  const remaining = Math.max(0, ...rows.map((r) => r.remainingPicks))
+  return (
+    <StatSection
+      title="PAYOUT ODDS"
+      helper={`${DEFAULT_RUNS.toLocaleString('en-US')} simulated finishes · each pick covers at the player’s win rate`}
+    >
+      {rows.length === 0 ? (
+        <p className="rounded-xl border border-card bg-surface p-8 text-center text-muted">No picks yet.</p>
+      ) : (
+        <>
+          <div className="overflow-hidden rounded-[14px] border border-card bg-surface">
+            <div className={`grid border-b border-control bg-surface-2 py-3 ${oddsCols} ${marginPad}`}>
+              <span className={headerCell}>#</span>
+              <span className={headerCell}>PLAYER</span>
+              <span className={`${headerCell} hidden text-right sm:block`}>NOW</span>
+              <span className={`${headerCell} hidden text-right sm:block`}>PROJ</span>
+              {PLACES.map((place) => (
+                <span key={place.label} className={`${headerCell} text-right`}>
+                  <span className={place.text}>{place.label}</span>
+                </span>
+              ))}
+            </div>
+            {rows.map((r, i) => {
+              const you = r.userId === viewerId
+              return (
+                <div
+                  key={r.userId}
+                  className={`grid items-center border-b border-hairline py-3 last:border-b-0 ${oddsCols} ${marginPad} ${
+                    you ? 'bg-accent/5' : ''
+                  } ${r.eliminated ? 'opacity-50' : ''}`}
+                >
+                  <span className="text-sm font-bold tabular-nums text-muted">{i + 1}</span>
+                  <span className="flex min-w-0 flex-col gap-1">
+                    <span className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-2">
+                      <span
+                        className={`truncate text-[14px] ${you ? 'font-extrabold text-accent-text' : 'font-semibold text-ink'}`}
+                      >
+                        {r.displayName}
+                      </span>
+                      <span className="text-xs tabular-nums text-placeholder sm:whitespace-nowrap">
+                        {Math.round(100 * r.winRate)}% picks · max {r.maxPoints}
+                        {/* Banked and projected points live here on phones, where their columns are hidden. */}
+                        <span className="sm:hidden">
+                          {' '}· {r.points} now · {r.projectedPoints.toFixed(1)} proj
+                        </span>
+                      </span>
+                    </span>
+                    {/* Stacked 1st / 2nd / 3rd: the whole bar is the chance of finishing in the money. */}
+                    <span className="flex h-1.5 w-full max-w-[260px] overflow-hidden rounded-full bg-surface-2">
+                      {PLACES.map((place, k) => (
+                        <span
+                          key={place.label}
+                          className={`block h-full ${place.bg}`}
+                          style={{ width: `${100 * r.placeChances[k]}%` }}
+                        />
+                      ))}
+                    </span>
+                  </span>
+                  <span className="hidden text-right text-[15px] font-bold tabular-nums text-muted sm:block">
+                    {r.points}
+                  </span>
+                  <span className="hidden text-right text-[15px] font-bold tabular-nums text-muted sm:block">
+                    {r.projectedPoints.toFixed(1)}
+                  </span>
+                  {PLACES.map((place, k) => (
+                    <span
+                      key={place.label}
+                      className={`text-right tabular-nums ${
+                        k === 0 ? 'text-[15px] font-extrabold sm:text-[16px]' : 'text-[13px] font-bold text-ink-2 sm:text-[14px]'
+                      }`}
+                    >
+                      {r.bestPlace > k + 1 ? <span className="text-placeholder">—</span> : percent(r.placeChances[k])}
+                    </span>
+                  ))}
+                </div>
+              )
+            })}
+          </div>
+          <p className="mt-3 text-center text-xs text-muted">
+            {remaining === 0
+              ? 'Season’s over · no picks left to play'
+              : `Through week ${REGULAR_SEASON_WEEKS} · pushes count as misses · ties split the places they span · — is out of reach even by winning out`}
+          </p>
+        </>
+      )}
+    </StatSection>
+  )
+}
+
+/** 0.4231 → "42.3%", tiny → "<0.1%", near-certain → ">99.9%". Only called for places still in reach, so never "0%". */
+function percent(p: number): string {
+  if (p >= 1) return '100%'
+  if (p < 0.001) return '<0.1%'
+  if (p > 0.999) return '>99.9%'
+  return `${(100 * p).toFixed(1)}%`
 }
 
 function LoyaltyTable({

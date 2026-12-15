@@ -13,6 +13,7 @@ import { liveCover, LIVE_COVER_COLOR, LIVE_COVER_LABEL } from '@/lib/picks/live-
 import { RemovePickButton } from '@/components/RemovePickButton'
 import { settleFinalsOnVisit } from '@/lib/espn/settle'
 import Link from 'next/link'
+import { StatTile, pickDetail } from '@/components/pick-history'
 
 export const dynamic = 'force-dynamic'
 
@@ -102,10 +103,6 @@ export default async function MyPicksPage() {
                       // Mirrors the server rule in removePick: pending + not kicked off + not canceled.
                       const removable =
                         pick.result === 'pending' && !started && !game.canceled && game.kickoff > now
-                      const score =
-                        started && game.homeScore !== null && game.awayScore !== null
-                          ? `${game.awayScore}–${game.homeScore}`
-                          : null
                       const cover =
                         pick.result === 'pending' && game.statusState === 'in'
                           ? liveCover(pick.side as 'home' | 'away', pick.lockedSpread, game.homeScore, game.awayScore)
@@ -115,11 +112,7 @@ export default async function MyPicksPage() {
                         removable && isLineLocked(game.kickoff)
                           ? lockedLineNote(pick.pickedSpread, pick.lockedSpread)
                           : null
-                      const detail = game.completed
-                        ? `${game.awayTeamAbbr} @ ${game.homeTeamAbbr} · Final ${score ?? ''}`
-                        : game.statusState === 'in'
-                          ? `${game.awayTeamAbbr} @ ${game.homeTeamAbbr} · ${game.statusDetail ?? 'Live'}${score ? ` · ${score}` : ''}`
-                          : `${game.awayTeamAbbr} @ ${game.homeTeamAbbr} · ${formatKickoff(game.kickoff)}`
+                      const detail = pickDetail(game)
                       return (
                         <div
                           key={pick.id}
@@ -185,14 +178,5 @@ export default async function MyPicksPage() {
         )}
       </div>
     </Shell>
-  )
-}
-
-function StatTile({ label, value, amber }: { label: string; value: string; amber?: boolean }) {
-  return (
-    <div className="flex-1 rounded-xl border border-card bg-surface px-[18px] py-3.5">
-      <div className="text-[11px] font-bold tracking-[.12em] text-muted">{label}</div>
-      <div className={`text-[26px] font-extrabold tabular-nums ${amber ? 'text-amber' : ''}`}>{value}</div>
-    </div>
   )
 }

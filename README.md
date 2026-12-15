@@ -52,6 +52,14 @@ retired when DNS cut over to Vercel in July 2026.)
   sits below with parlay stars. While a game is live, All Picks and My Picks show where a
   pick stands against its locked line (COVERING / NOT COVERING / ON THE NUMBER) — display
   only, grading still waits for the final.
+- **Player history**: any name on Standings opens that player's season at `/players/<id>`
+  (your own goes to My Picks). It follows the same reveal rule as All Picks — a pick
+  appears only once its game kicks off; before that the week just shows a hidden count.
+- **Payout odds** on `/stats` run a Monte Carlo of the rest of the season (20,000 runs
+  through week 18, on every visit) and show each player's chance of finishing 1st, 2nd and
+  3rd. Every undecided pick covers at that player's own season win rate (pushes count as
+  misses), parlays and the points-then-wins tiebreak apply, and players tied on both split
+  the places they span. Seeded from the picks, so a refresh shows the same odds.
 - **Times** display in US Eastern.
 - **Email**: reminders, weekly recaps and admin alerts go out via Resend, riding the
   sync cron. Players choose which emails they get on `/settings` (linked from the
