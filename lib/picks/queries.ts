@@ -1,6 +1,6 @@
 import { db } from '@/lib/db'
 import { games, picks, users, type Game, type Pick } from '@/lib/db/schema'
-import { and, asc, desc, eq, lte, max } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, lte, max } from 'drizzle-orm'
 import type { PickResult } from './grading'
 import type { RevealedPick } from './pairs'
 import type { TeamPick } from './favorite-teams'
@@ -37,6 +37,21 @@ export async function getCurrentWeek(season: number): Promise<number> {
     .orderBy(desc(games.week))
     .limit(1)
   return latest[0]?.week ?? 1
+}
+
+/** Whether a week still has a non-canceled game that hasn't kicked off (so picks can still be made). */
+export async function hasUnstartedGames(season: number, week: number): Promise<boolean> {
+  const rows = await db
+    .select({ id: games.id })
+    .from(games)
+    .where(and(
+      eq(games.season, season),
+      eq(games.week, week),
+      eq(games.canceled, false),
+      gt(games.kickoff, new Date()),
+    ))
+    .limit(1)
+  return rows.length > 0
 }
 
 /** Time of the last successful sync pass (every pass re-stamps games.updated_at). */
