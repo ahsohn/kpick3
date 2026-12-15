@@ -92,8 +92,13 @@ export default async function StandingsPage({
                     >
                       {t ? i + 1 : '–'}
                     </span>
-                    <span className="flex items-center gap-2 text-sm font-bold">
-                      {p.displayName}
+                    <span className="flex min-w-0 items-center gap-2 text-sm font-bold">
+                      <Link
+                        href={playerHref(p.userId, user.id)}
+                        className="truncate underline-offset-[3px] hover:underline"
+                      >
+                        {p.displayName}
+                      </Link>
                       {you && (
                         <span className="rounded-[4px] border border-accent/50 px-[5px] py-0.5 text-[9px] font-extrabold tracking-[.1em] text-accent">
                           YOU
@@ -141,6 +146,11 @@ export default async function StandingsPage({
       </div>
     </Shell>
   )
+}
+
+/** A player's pick history; your own is My Picks. */
+function playerHref(userId: number, viewerId: number): string {
+  return userId === viewerId ? '/my-picks' : `/players/${userId}`
 }
 
 function ViewChip({ href, active, label }: { href: string; active: boolean; label: string }) {
@@ -208,7 +218,12 @@ function WeekGrid({
                     you ? 'text-accent-text' : ''
                   }`}
                 >
-                  <span className="truncate">{p.displayName}</span>
+                  <Link
+                    href={playerHref(p.userId, viewerId)}
+                    className="truncate underline-offset-[3px] hover:underline"
+                  >
+                    {p.displayName}
+                  </Link>
                 </span>
                 {weeks.map((w) => (
                   <span key={w} className={`flex items-center justify-center px-1.5 py-2.5 ${border}`}>
