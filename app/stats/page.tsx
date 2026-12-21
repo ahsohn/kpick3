@@ -10,6 +10,7 @@ import { simulateSeason, DEFAULT_RUNS, type SeasonSimRow } from '@/lib/picks/sea
 import { REGULAR_SEASON_WEEKS } from '@/lib/survivor/logic'
 import { settleFinalsOnVisit } from '@/lib/espn/settle'
 import { commonPickPairs } from '@/lib/picks/pairs'
+import { uniquePicks } from '@/lib/picks/unique-picks'
 import { favoriteTeams, type FavoriteTeamRow } from '@/lib/picks/favorite-teams'
 import { TeamLogo } from '@/components/TeamLogo'
 import { coverMargins, favoritesAndDogs, spreadTotals } from '@/lib/picks/tendencies'
@@ -25,6 +26,8 @@ const headerCell = 'text-[11px] font-bold tracking-[.1em] text-muted'
 /** Beating the Number: rank · player · net on phones; best and worst get their own columns from `sm` up. */
 const marginCols = 'grid-cols-[32px_1fr_64px] sm:grid-cols-[40px_1fr_72px_72px_84px]'
 const marginPad = 'px-3.5 sm:px-[18px]'
+/** Lone wolf picks: rank · player · record on those picks · unique count. */
+const uniqueCols = 'grid-cols-[32px_1fr_64px_56px] sm:grid-cols-[40px_1fr_88px_72px]'
 /** Payout odds: rank · player · 1st · 2nd · 3rd on phones; banked and projected points get columns from `sm` up. */
 const oddsCols = 'grid-cols-[24px_1fr_50px_50px_50px] sm:grid-cols-[40px_1fr_56px_56px_76px_76px_76px]'
 const PLACES = [
@@ -50,6 +53,7 @@ export default async function StatsPage() {
       : []
   const revealed = season ? await getRevealedSeasonPicks(season) : []
   const pairs = commonPickPairs(revealed).slice(0, TOP_PAIRS)
+  const loners = uniquePicks(revealed)
   const loyal = favoriteTeams(revealed).slice(0, TOP_LOYAL)
   const against = revealed.map((p) => ({ ...p, teamAbbr: p.opponentAbbr, teamLogo: p.opponentLogo }))
   const faded = favoriteTeams(against).slice(0, TOP_LOYAL)
@@ -102,6 +106,47 @@ export default async function StatsPage() {
                       </span>
                     </span>
                     <span className="text-right text-[17px] font-extrabold tabular-nums">{p.shared}</span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </StatSection>
+
+        <StatSection title="LONE WOLF PICKS" helper="Sides of a game no one else took · revealed picks only">
+          {loners.length === 0 ? (
+            <p className="rounded-xl border border-card bg-surface p-8 text-center text-muted">No revealed picks yet.</p>
+          ) : (
+            <div className="overflow-hidden rounded-[14px] border border-card bg-surface">
+              <div className={`grid border-b border-control bg-surface-2 py-3 ${uniqueCols} ${marginPad}`}>
+                <span className={headerCell}>#</span>
+                <span className={headerCell}>PLAYER</span>
+                <span className={`${headerCell} text-right`}>WON</span>
+                <span className={`${headerCell} text-right`}>SOLO</span>
+              </div>
+              {loners.map((r, i) => {
+                const you = r.userId === user.id
+                const pct = r.picks === 0 ? 0 : Math.round((100 * r.unique) / r.picks)
+                return (
+                  <div
+                    key={r.userId}
+                    className={`grid items-center border-b border-hairline py-3 last:border-b-0 ${uniqueCols} ${marginPad} ${
+                      you ? 'bg-accent/5' : ''
+                    } ${r.unique === 0 ? 'opacity-50' : ''}`}
+                  >
+                    <span className="text-sm font-bold tabular-nums text-muted">{r.unique > 0 ? i + 1 : '–'}</span>
+                    <span className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-2">
+                      <span
+                        className={`truncate text-[14px] ${you ? 'font-extrabold text-accent-text' : 'font-semibold text-ink'}`}
+                      >
+                        {r.displayName}
+                      </span>
+                      <span className="whitespace-nowrap text-xs tabular-nums text-placeholder">
+                        {pct}% of {r.picks} pick{r.picks === 1 ? '' : 's'}
+                      </span>
+                    </span>
+                    <RecordCell picks={r.unique} wins={r.uniqueWins} />
+                    <span className="text-right text-[17px] font-extrabold tabular-nums">{r.unique}</span>
                   </div>
                 )
               })}
