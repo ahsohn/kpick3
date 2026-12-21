@@ -136,6 +136,12 @@ export interface WeekPicksEntry {
   result: PickResult
 }
 
+/** Picks still hidden before kickoff, counted per player (the count is all anyone sees). */
+export interface HiddenPlayerPicks {
+  displayName: string
+  count: number
+}
+
 /**
  * Everyone's picks for a week — but a pick is only included once its game has kicked
  * off (server-side; the pre-kickoff count is all anyone else gets to see).
@@ -143,7 +149,11 @@ export interface WeekPicksEntry {
 export async function getVisibleWeekPicks(
   season: number,
   week: number
-): Promise<{ visible: WeekPicksEntry[]; hiddenCountByGame: Map<number, number> }> {
+): Promise<{
+  visible: WeekPicksEntry[]
+  hiddenCountByGame: Map<number, number>
+  hiddenByUser: Map<number, HiddenPlayerPicks>
+}> {
   const rows = await db
     .select({
       userId: picks.userId,
@@ -162,6 +172,7 @@ export async function getVisibleWeekPicks(
   const now = new Date()
   const visible: WeekPicksEntry[] = []
   const hiddenCountByGame = new Map<number, number>()
+  const hiddenByUser = new Map<number, HiddenPlayerPicks>()
   for (const r of rows) {
     if (r.kickoff <= now) {
       visible.push({
@@ -174,9 +185,12 @@ export async function getVisibleWeekPicks(
       })
     } else {
       hiddenCountByGame.set(r.gameId, (hiddenCountByGame.get(r.gameId) ?? 0) + 1)
+      const h = hiddenByUser.get(r.userId)
+      if (h) h.count++
+      else hiddenByUser.set(r.userId, { displayName: r.displayName, count: 1 })
     }
   }
-  return { visible, hiddenCountByGame }
+  return { visible, hiddenCountByGame, hiddenByUser }
 }
 
 export interface RevealedSeasonPick extends RevealedPick, TeamPick, SpreadPick, MarginPick {
